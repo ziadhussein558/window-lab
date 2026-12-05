@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WINDOW LAB | Build Your Window</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #F5F1E9;
+            color: #33271F;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 30px 8%;
+            border-bottom: 1px solid #DED5C8;
+        }
+
+        .logo {
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: 3px;
+        }
+
+        .logo span {
+            color: #A47B45;
+        }
+
+        .nav {
+            font-size: 13px;
+            letter-spacing: 2px;
+            color: #77685A;
+        }
+
+        .hero {
+            min-height: 75vh;
+            display: flex;
+            align-items: center;
+            padding: 80px 12%;
+        }
+
+        .content {
+            max-width: 650px;
+        }
+
+        .tag {
+            color: #A47B45;
+            font-size: 12px;
+            letter-spacing: 4px;
+            margin-bottom: 25px;
+            font-weight: 600;
+        }
+
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(48px, 7vw, 82px);
+            line-height: 1.1;
+            font-weight: 500;
+            margin-bottom: 25px;
+        }
+
+        h1 span {
+            color: #A47B45;
+        }
+
+        .description {
+            color: #77685A;
+            font-size: 16px;
+            line-height: 1.9;
+            max-width: 480px;
+            margin-bottom: 38px;
+        }
+
+        .button {
+            display: inline-block;
+            background: #33271F;
+            color: #F5F1E9;
+            text-decoration: none;
+            padding: 18px 38px;
+            font-size: 12px;
+            letter-spacing: 2px;
+            transition: 0.3s;
+        }
+
+        .button:hover {
+            background: #A47B45;
+            transform: translateY(-3px);
+        }
+
+        footer {
+            border-top: 1px solid #DED5C8;
+            padding: 25px 8%;
+            display: flex;
+            justify-content: space-between;
+            color: #968879;
+            font-size: 11px;
+            letter-spacing: 1px;
+        }
+
+        @media (max-width: 600px) {
+            header {
+                padding: 22px 6%;
+            }
+
+            .hero {
+                padding: 70px 8%;
+            }
+
+            footer {
+                gap: 12px;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">WINDOW<span>LAB.</span></div>
+        <div class="nav">ARCHITECTURE · INTERACTIVE EXPERIENCE</div>
+    </header>
+
+    <main class="hero">
+        <div class="content">
+            <div class="tag">DESIGN · EXPLORE · BUILD</div>
+
+            <h1>Discover the Art of <span>Windows.</span></h1>
+
+            <p class="description">
+                Step into an interactive architectural workshop.
+                Explore the components of a window, understand how
+                they work together, and build your own window in 3D.
+            </p>
+
+            <a href="game.html" class="button">START BUILDING &nbsp; →</a>
+        </div>
+    </main>
+
+    <footer>
+        <div>WINDOW LAB © 2026</div>
+        <div>AN INTERACTIVE ARCHITECTURAL EXPERIENCE</div>
+    </footer>
+
+</body>
+</html>

@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Window Workshop – Rails and Mouldings</title>
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--walnut:#4a3222;--cream:#f3e9d6;--sage:#3f6b53;--brass:#d6a84a;--text:#2a1d13;box-sizing:border-box}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0;overflow:hidden;background:#ece6d8;font-family:Bitter,Georgia,serif;color:var(--text)}
+canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}
+.win{position:fixed;width:250px;background:var(--cream);border:3px solid var(--walnut);border-radius:4px;box-shadow:4px 5px 0 rgba(40,25,10,.4);font-size:14px;z-index:5}
+.win.hide{display:none}
+.bar{display:flex;align-items:center;gap:6px;background:var(--walnut);color:var(--cream);padding:5px 6px 5px 10px;cursor:grab;user-select:none;touch-action:none;font-weight:700}
+.bar span{flex:1}
+.bar button{width:22px;height:22px;border:1px solid #b08a63;background:transparent;color:var(--cream);border-radius:3px;cursor:pointer;font:inherit;line-height:1;padding:0}
+.body{padding:10px;max-height:62vh;overflow:auto}
+.win.min .body{display:none}
+.row{display:flex;justify-content:space-between;margin:3px 0}
+.meter{height:12px;border:2px solid var(--walnut);background:#fff;border-radius:3px;overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;width:0;background:var(--sage);transition:width .25s}
+.part{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;font:inherit;margin:0 0 5px;padding:6px 8px;border:2px solid var(--walnut);border-radius:4px;background:#fff;color:var(--text);cursor:grab;touch-action:none;user-select:none}
+.part small{opacity:.75;text-align:right}
+.part[aria-pressed=true]{background:var(--brass)}
+.part.done{background:#dfe9dd;border-color:var(--sage);cursor:default}
+.part.lock{opacity:.6}
+.btn,#taskbar button{font:inherit;font-weight:700;background:#fff;border:2px solid var(--walnut);border-radius:4px;padding:5px 10px;color:var(--text);cursor:pointer}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid .btn{width:100%}
+#taskbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:var(--cream);border-top:3px solid var(--walnut);z-index:9}
+#taskbar button[aria-pressed=true]{background:var(--walnut);color:var(--cream)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
+#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--walnut);color:var(--cream);padding:8px 14px;border-radius:4px;z-index:10;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88vw;text-align:center}
+#toast.on{opacity:1}
+#chip{position:fixed;display:none;transform:translate(-50%,-130%);pointer-events:none;z-index:50;background:var(--brass);border:2px solid var(--walnut);border-radius:4px;padding:5px 10px;font-weight:700;box-shadow:3px 3px 0 rgba(40,25,10,.4)}
+#chip.ok{background:#9be8a8}
+label{display:block;margin:8px 0 2px}input[type=range]{width:100%;accent-color:var(--walnut)}
+#msg{margin:6px 0 0;line-height:1.35}
+@media (max-width:640px){.win{width:210px;font-size:13px}}
+@media (prefers-reduced-motion:reduce){.meter i,#toast{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="win" id="w-parts" style="left:10px;top:10px">
+  <div class="bar"><span>Parts</span><button data-min aria-label="Minimize">–</button><button data-close aria-label="Close">×</button></div>
+  <div class="body" id="plist"></div>
+</section>
+
+<section class="win" id="w-prog" style="right:10px;top:10px">
+  <div class="bar"><span>Progress</span><button data-min aria-label="Minimize">–</button><button data-close aria-label="Close">×</button></div>
+  <div class="body">
+    <div class="row"><b>Time</b><span id="time">0:00</span></div>
+    <div class="row"><b>Attached</b><span id="cnt">0 / 20</span></div>
+    <div class="row"><b>Mistakes</b><span id="mis">0</span></div>
+    <div class="row"><b>Best score</b><span id="best">–</span></div>
+    <div class="meter"><i id="bar"></i></div>
+    <p id="msg" aria-live="polite">Drag a part from the Parts list onto its glowing slot on the window.</p>
+  </div>
+</section>
+
+<section class="win" id="w-ctl" style="right:10px;top:270px">
+  <div class="bar"><span>Controls</span><button data-min aria-label="Minimize">–</button><button data-close aria-label="Close">×</button></div>
+  <div class="body">
+    <div class="grid">
+      <button class="btn" data-view="ext">Exterior</button>
+      <button class="btn" data-view="int">Interior</button>
+      <button class="btn" data-view="iso">Isometric</button>
+      <button class="btn" data-view="top">Top</button>
+      <button class="btn" id="lBtn" disabled>Open louvers</button>
+      <button class="btn" id="rBtn" disabled>Open glass</button>
+    </div>
+    <label for="ex">Exploded view</label><input id="ex" type="range" min="0" max="1.6" step="0.05" value="0" disabled>
+    <label for="spd">Revolve speed</label><input id="spd" type="range" min="0" max="1" step="0.05" value="0.15">
+    <button class="btn" id="reset" style="width:100%;margin-top:8px">Restart</button>
+  </div>
+</section>
+
+<nav id="taskbar" aria-label="Windows"></nav>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+
+/* ---------- Window manager ---------- */
+let zTop=10;
+document.querySelectorAll('section.win').forEach(w=>{
+  const b=document.createElement('button');
+  b.textContent=w.querySelector('.bar span').textContent;
+  const sync=()=>b.setAttribute('aria-pressed',!w.classList.contains('hide'));
+  b.onclick=()=>{w.classList.toggle('hide');w.style.zIndex=++zTop;sync()};
+  $('taskbar').appendChild(b);
+  if(innerWidth<700&&w.id!=='w-parts')w.classList.add('hide');
+  sync();
+  w.querySelector('[data-close]').onclick=()=>{w.classList.add('hide');sync()};
+  w.querySelector('[data-min]').onclick=()=>w.classList.toggle('min');
+  w.addEventListener('pointerdown',()=>w.style.zIndex=++zTop);
+  const bar=w.querySelector('.bar');let d=null;
+  bar.addEventListener('pointerdown',e=>{
+    if(e.target.tagName==='BUTTON')return;
+    const r=w.getBoundingClientRect();d={x:e.clientX-r.left,y:e.clientY-r.top};bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove',e=>{
+    if(!d)return;
+    w.style.left=Math.max(0,Math.min(innerWidth-w.offsetWidth,e.clientX-d.x))+'px';
+    w.style.top=Math.max(0,Math.min(innerHeight-90,e.clientY-d.y))+'px';w.style.right='auto';
+  });
+  bar.addEventListener('pointerup',()=>d=null);
+});
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+
+/* ---------- Scene ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(renderer.domElement);
+const cv=renderer.domElement;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xece6d8);
+const camera=new THREE.PerspectiveCamera(40,1,.05,60);
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a8a74,.9));
+const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(3,4,5);scene.add(sun);
+const grid=new THREE.GridHelper(8,32,0x9a8a74,0xcfc4ae);grid.position.y=-1.25;scene.add(grid);
+
+function tex(base,dark){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,128,128);g.strokeStyle=dark;
+  for(let i=0;i<40;i++){g.globalAlpha=.08+Math.random()*.2;g.lineWidth=1+Math.random()*2;
+    const y=Math.random()*128;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(40,y+Math.random()*8-4,90,y+Math.random()*8-4,128,y);g.stroke()}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+}
+const std=o=>new THREE.MeshStandardMaterial(Object.assign({roughness:.8,side:THREE.DoubleSide},o));
+const M={
+  frame:std({map:tex('#9a6a3a','#40270f')}),
+  pine:std({map:tex('#d9b57c','#8a6532')}),
+  pineD:std({map:tex('#c79a5f','#6d4a22')}),
+  plaster:std({color:0xe9e2d3,roughness:1}),
+  brass:std({color:0xb5832f,metalness:.8,roughness:.35}),
+  steel:std({color:0xcfd3d8,metalness:.9,roughness:.3}),
+  glass:std({color:0xbfe3f2,transparent:true,opacity:.35,roughness:.05})
+};
+const LM=new THREE.LineBasicMaterial({color:0x2a1d13});
+let EDGES=true;
+function edges(m){if(EDGES)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry,30),LM));return m}
+const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);return edges(o)};
+const cyl=(r,h,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,14),m);o.position.set(x,y,z);return edges(o)};
+/* profile drawn in (depth z, height y) as a point list or a Shape, extruded along x */
+function ext(src,len,m,x0,y,z){
+  let s=src;
+  if(Array.isArray(src)){s=new THREE.Shape();src.forEach((p,i)=>i?s.lineTo(p[0],p[1]):s.moveTo(p[0],p[1]))}
+  const g=new THREE.ExtrudeGeometry(s,{depth:len,bevelEnabled:false,curveSegments:8});
+  g.rotateY(-Math.PI/2);g.translate(x0+len,y||0,z||0);
+  return edges(new THREE.Mesh(g,m));
+}
+/* a moulding run: profile y points away from the opening edge */
+function mold(sh,len,x,y,rz,m){const o=ext(sh,len,m,-len/2,0,0);o.position.set(x,y,0);o.rotation.z=rz;return o}
+function ring(w,h,t,x,y,z,m){
+  const s=new THREE.Shape();s.moveTo(-w/2,-h/2);s.lineTo(w/2,-h/2);s.lineTo(w/2,h/2);s.lineTo(-w/2,h/2);s.lineTo(-w/2,-h/2);
+  const hl=new THREE.Path();hl.moveTo(-w/2+t,-h/2+t);hl.lineTo(-w/2+t,h/2-t);hl.lineTo(w/2-t,h/2-t);hl.lineTo(w/2-t,-h/2+t);hl.lineTo(-w/2+t,-h/2+t);
+  s.holes.push(hl);
+  const g=new THREE.ExtrudeGeometry(s,{depth:.014,bevelEnabled:false});g.translate(x,y,z-.007);
+  return edges(new THREE.Mesh(g,m));
+}
+
+/* moulding profiles (z = depth, y = away from the opening edge) */
+function mkShape(f){const s=new THREE.Shape();f(s);return s}
+const MO=()=>mkShape(s=>{s.moveTo(.13,0);s.lineTo(.17,0);s.lineTo(.17,.012);s.quadraticCurveTo(.15,.02,.14,.04);s.quadraticCurveTo(.135,.05,.13,.055);s.lineTo(.13,0)});
+const MI=()=>mkShape(s=>{s.moveTo(-.1,0);s.lineTo(-.1,.055);s.quadraticCurveTo(-.115,.05,-.12,.04);s.quadraticCurveTo(-.13,.02,-.15,.012);s.lineTo(-.15,0);s.lineTo(-.1,0)});
+const AO=()=>mkShape(s=>{s.moveTo(.1,-.8);s.lineTo(.2,-.8);s.quadraticCurveTo(.2,-.9,.13,-.95);s.lineTo(.1,-.95);s.lineTo(.1,-.8)});
+const AI=()=>mkShape(s=>{s.moveTo(-.1,-.73);s.lineTo(-.22,-.73);s.quadraticCurveTo(-.22,-.83,-.14,-.88);s.lineTo(-.1,-.88);s.lineTo(-.1,-.73)});
+
+/* wall with the window opening (not a part) */
+const wall=new THREE.Group();scene.add(wall);
+wall.add(box(.7,2.4,.2,-.95,0,0,M.plaster),box(.7,2.4,.2,.95,0,0,M.plaster),box(1.2,.47,.2,0,.965,0,M.plaster),box(1.2,.47,.2,0,-.965,0,M.plaster));
+
+/* four hinge pivots: front-left/right (louvers), back-left/right (glass) */
+const mkPiv=(x,z)=>{const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);return g};
+const FZ=.04,BZ=-.04;
+const piv={FL:mkPiv(-.53,FZ),FR:mkPiv(.53,FZ),BL:mkPiv(-.53,BZ),BR:mkPiv(.53,BZ)};
+
+const S=[-1,1],CX=[.165,.375],CY=[.4067,.02,-.3667];
+function build(id){
+  const g=new THREE.Group();
+  const sub=()=>{const h=new THREE.Group();g.add(h);return h};
+  if(id==='frame')g.add(box(.07,1.46,.14,-.565,0,0,M.frame),box(.07,1.46,.14,.565,0,0,M.frame),box(1.06,.07,.14,0,.695,0,M.frame),box(1.06,.07,.14,0,-.695,0,M.frame));
+  if(id==='casing')g.add(box(.1,1.46,.03,-.65,0,.115,M.pineD),box(.1,1.46,.03,.65,0,.115,M.pineD),box(1.4,.1,.03,0,.78,.115,M.pineD),box(1.4,.1,.03,0,-.78,.115,M.pineD));
+  if(id==='sillE')g.add(ext([[-.1,-.07],[.22,-.07],[.22,-.04],[-.1,0]],1.5,M.frame,-.75,-.73,0));
+  if(id==='sillI')g.add(box(1.5,.03,.2,0,-.715,-.2,M.frame));
+  if(id==='mo')g.add(mold(MO(),1.32,0,.73,0,M.pineD),mold(MO(),1.46,-.6,0,Math.PI/2,M.pineD),mold(MO(),1.46,.6,0,-Math.PI/2,M.pineD),ext(AO(),1.5,M.pineD,-.75,0,0));
+  if(id==='mi')g.add(mold(MI(),1.32,0,.73,0,M.pineD),mold(MI(),1.46,-.6,0,Math.PI/2,M.pineD),mold(MI(),1.46,.6,0,-Math.PI/2,M.pineD),ext(AI(),1.5,M.pineD,-.75,0,0));
+  if(id==='hinges')S.forEach(s=>[.45,-.45].forEach(y=>[FZ+.022,BZ-.022].forEach(z=>g.add(cyl(.008,.1,s*.53,y,z+Math.sign(z)*.004,M.brass),box(.06,.1,.004,s*.5,y,z,M.brass)))));
+  /* front louver leaves */
+  if(id==='fl')S.forEach(s=>{sub().add(box(.06,1.3,.04,s*.5,0,FZ,M.pine),box(.06,1.3,.04,s*.04,0,FZ,M.pine))});
+  if(id==='rtl')S.forEach(s=>{sub().add(box(.4,.06,.04,s*.27,.62,FZ,M.pine))});
+  if(id==='rmp')S.forEach(s=>{sub().add(box(.4,.07,.04,s*.27,-.365,FZ,M.pine))});
+  if(id==='rbp')S.forEach(s=>{sub().add(box(.4,.065,.04,s*.27,-.6175,FZ,M.pine))});
+  if(id==='lv')S.forEach(s=>{const h=sub();
+    for(let i=0;i<14;i++){const l=box(.4,.013,.05,s*.27,-.295+i*.0655,FZ,M.pine);l.rotation.x=1.047;h.add(l)}});
+  if(id==='pn')S.forEach(s=>{sub().add(box(.4,.185,.018,s*.27,-.4925,FZ,M.pineD),box(.3,.105,.03,s*.27,-.4925,FZ,M.pine),box(.34,.135,.024,s*.27,-.4925,FZ,M.pineD))});
+  /* back glazed leaves */
+  if(id==='gl')S.forEach(s=>{sub().add(box(.06,1.3,.04,s*.5,0,BZ,M.pine),box(.06,1.3,.04,s*.04,0,BZ,M.pine),
+      box(.02,1.14,.03,s*.27,.02,BZ,M.pine),box(.4,.02,.03,s*.27,.2133,BZ,M.pine),box(.4,.02,.03,s*.27,-.1733,BZ,M.pine))});
+  if(id==='rtg')S.forEach(s=>{sub().add(box(.4,.06,.04,s*.27,.62,BZ,M.pine))});
+  if(id==='rbg')S.forEach(s=>{sub().add(box(.4,.1,.04,s*.27,-.6,BZ,M.pine))});
+  if(id==='gs')S.forEach(s=>{const h=sub();CX.forEach(x=>CY.forEach(y=>h.add(box(.17,.34,.003,s*x,y,BZ,M.glass))))});
+  if(id==='bd')S.forEach(s=>{const h=sub();CX.forEach(x=>CY.forEach(y=>h.add(ring(.19,.3667,.012,s*x,y,BZ-.022,M.pineD))))});
+  if(id==='as'){sub().add(box(.03,1.3,.03,0,0,FZ+.035,M.pineD));sub().add(box(.03,1.3,.03,0,0,BZ-.035,M.pineD))}
+  if(id==='hd')S.forEach(s=>{sub().add(box(.035,.2,.006,s*.045,0,BZ-.023,M.steel),box(.014,.12,.016,s*.045,0,BZ-.032,M.steel))});
+  return g;
+}
+const F=['FL','FR'],B=['BL','BR'];
+const P=[
+ {id:'frame',name:'Window frame',need:[],d:[0,0,-.15],info:'Window frame: the fixed 1.46 m frame that carries all four leaves on its hinges.'},
+ {id:'sillE',name:'Exterior sill',need:['frame'],d:[0,-.3,.5],info:'Exterior sill: a 3 × 7 in wooden board, sloped to shed rain away from the wall.'},
+ {id:'sillI',name:'Interior sill',need:['frame'],d:[0,-.3,-.5],info:'Interior sill: a 1 × 7 in wooden board on the room side.'},
+ {id:'casing',name:'Casing trim',need:['frame'],d:[0,.15,.7],info:'Casing trim: 4 × 1 in Swedish wood boards that cover the gap between frame and wall.'},
+ {id:'mo',name:'Outer moulding',need:['casing','sillE'],face:'F',d:[0,.25,1.4],info:'Outer moulding: the profiled trim around the exterior edge of the opening, with a curved apron under the sill.'},
+ {id:'mi',name:'Inner mouldings',need:['frame','sillI'],face:'B',d:[0,.25,-1.4],info:'Inner mouldings: profiled trims on the room side of the opening, with a curved apron under the interior sill.'},
+ {id:'hinges',name:'Brass hinges',need:['frame'],d:[0,0,.9],info:'Brass hinges: eight 10 cm hinges, two for each of the four leaves.'},
+ {id:'fl',name:'Louver leaf stiles',need:['hinges'],pv:F,face:'F',d:[.45,0,.5],info:'Louver leaf stiles: the vertical sides of the two front leaves.'},
+ {id:'rtl',name:'Top rail, louvers',need:['fl'],pv:F,face:'F',d:[.45,.4,.6],info:'Top rail for louvers: a 2 × 2 in Swedish wood rail that closes the top of each louvered leaf.'},
+ {id:'rmp',name:'Middle rail, panel',need:['fl'],pv:F,face:'F',d:[.45,0,.6],info:'Middle rail for the panel: the rail between the louvers and the lower panel.'},
+ {id:'rbp',name:'Bottom rail, panel',need:['fl'],pv:F,face:'F',d:[.45,-.4,.6],info:'Bottom rail for the panel: the rail at the foot of each louvered leaf, under the lower panel.'},
+ {id:'lv',name:'Louver slats',need:['rtl','rmp'],pv:F,face:'F',d:[.45,0,1.1],info:'Louver slats: 2 × 0.5 in slats set at 60°, so rain runs off while air passes through.'},
+ {id:'pn',name:'Lower panels',need:['rmp','rbp'],pv:F,face:'F',d:[.45,-.3,.9],info:'Lower panels: raised infill panels of Swedish wood under the louvers on both front leaves.'},
+ {id:'gl',name:'Glazed leaf stiles',need:['hinges'],pv:B,face:'B',d:[.45,0,.5],info:'Glazed leaf stiles: the vertical sides of the two back leaves, with the bars that split each into six panes.'},
+ {id:'rtg',name:'Top rail, glass',need:['gl'],pv:B,face:'B',d:[.45,.4,.6],info:'Top rail for glass: a 2 × 2 in rail that closes the top of each glazed leaf.'},
+ {id:'rbg',name:'Bottom rail, glass',need:['gl'],pv:B,face:'B',d:[.45,-.4,.6],info:'Bottom rail for glass: the wider rail at the foot of each glazed leaf.'},
+ {id:'gs',name:'Glass panes',need:['rtg','rbg'],pv:B,face:'B',d:[.45,0,1.1],info:'Glass panes: twelve 3 mm panes, six in each back leaf, sitting behind the louvers.'},
+ {id:'bd',name:'Glass beads',need:['gs'],pv:B,face:'B',d:[.45,0,1.4],info:'Glass beads: thin strips on the room side that hold each pane in place.'},
+ {id:'as',name:'Center astragals',need:['fl','gl'],pv:['FL','BL'],d:[0,.4,.7],info:'Center astragals: quarter-round strips, one at the front and one at the back, covering the gap where the leaves meet.'},
+ {id:'hd',name:'Steel handles',need:['gl'],pv:B,face:'B',d:[.7,0,1.3],info:'Steel handles: two rust-resistant stainless steel handles on the inner leaves.'}
+];
+const PM={},ghostMeshes=[];
+P.forEach(p=>{
+  PM[p.id]=p;EDGES=true;p.obj=build(p.id);
+  EDGES=false;p.ghost=build(p.id);EDGES=true;
+  p.gm=new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide});
+  p.ghost.traverse(o=>{if(o.isMesh){o.material=p.gm;o.userData.pid=p.id;ghostMeshes.push(o)}});
+  scene.add(p.ghost);
+});
+
+/* ---------- Orbit camera ---------- */
+const orb={th:.9,ph:1.15,r:4,go:null};
+const views={ext:{th:Math.PI/2,ph:Math.PI/2,r:3.6},int:{th:-Math.PI/2,ph:Math.PI/2,r:3.6},iso:{th:.9,ph:1.15,r:4},top:{th:Math.PI/2,ph:.4,r:4}};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>orb.go=views[b.dataset.view]);
+function placeCam(){
+  camera.position.set(orb.r*Math.sin(orb.ph)*Math.cos(orb.th),orb.r*Math.cos(orb.ph),orb.r*Math.sin(orb.ph)*Math.sin(orb.th));
+  camera.lookAt(0,0,0);
+}
+let drag=null,moved=0,idle=0;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};moved=0;orb.go=null;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  orb.th-=dx*.006;orb.ph=Math.max(.15,Math.min(Math.PI-.3,orb.ph-dy*.006));idle=0;
+});
+cv.addEventListener('pointerup',e=>{if(drag&&moved<6)pick(e.clientX,e.clientY);drag=null;cv.style.cursor='grab'});
+cv.addEventListener('wheel',e=>{e.preventDefault();orb.r=Math.max(1.8,Math.min(9,orb.r+e.deltaY*.004))},{passive:false});
+let pd=0;
+cv.addEventListener('touchmove',e=>{if(e.touches.length!==2)return;
+  const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  if(pd)orb.r=Math.max(1.8,Math.min(9,orb.r-(d-pd)*.01));pd=d},{passive:true});
+cv.addEventListener('touchend',()=>pd=0);
+
+/* ---------- Game ---------- */
+let sel=null,mistakes=0,t0=0,finished=false,best=0,lA=0,lT=0,rA=0,rT=0;
+try{best=+localStorage.getItem('window-rails-best')||0}catch(e){}
+if(best)$('best').textContent=best;
+const avail=p=>!p.done&&p.need.every(n=>PM[n].done);
+
+function refresh(){
+  const list=$('plist');list.innerHTML='';
+  P.forEach(p=>{
+    const b=document.createElement('button');
+    const locked=!p.done&&!avail(p);
+    b.className='part'+(p.done?' done':'')+(locked?' lock':'');
+    b.setAttribute('aria-pressed',sel===p.id);
+    const need=p.need.filter(n=>!PM[n].done).map(n=>PM[n].name).join(', ');
+    b.innerHTML='<span>'+p.name+'</span><small>'+(p.done?'Attached':locked?'Needs '+need:sel===p.id?'Selected':'Ready')+'</small>';
+    b.onclick=ev=>{if(ev.detail===0)select(p.id)};b.onpointerdown=ev=>startDrag(ev,p);list.appendChild(b);
+    p.ghost.visible=avail(p);
+  });
+  const n=P.filter(p=>p.done).length;
+  $('cnt').textContent=n+' / '+P.length;$('bar').style.width=n/P.length*100+'%';$('mis').textContent=mistakes;
+}
+function faceView(p){if(p.face)orb.go=p.face==='B'?views.int:views.ext}
+function select(id){
+  const p=PM[id];if(p.done||finished)return;
+  if(!avail(p)){toast('Attach '+p.need.filter(n=>!PM[n].done).map(n=>PM[n].name).join(' and ')+' first.');return}
+  sel=id;if(!t0)t0=performance.now();faceView(p);refresh();
+  $('msg').textContent=p.info+' Click its glowing slot.';
+}
+const chip=document.createElement('div');chip.id='chip';document.body.appendChild(chip);
+let dg=null;
+function slotAt(x,y,p){
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera({x:x/innerWidth*2-1,y:-(y/innerHeight)*2+1},camera);
+  const vis=ghostMeshes.filter(m=>{let o=m;while(o){if(!o.visible)return false;o=o.parent}return true});
+  const hs=ray.intersectObjects(vis,false);
+  if(hs.some(h=>h.object.userData.pid===p.id))return 'ok';
+  if(hs.length)return 'bad';
+  const c=new THREE.Box3().setFromObject(p.ghost).getCenter(new THREE.Vector3()).project(camera);
+  const sx=(c.x+1)/2*innerWidth,sy=(1-c.y)/2*innerHeight;
+  return Math.hypot(sx-x,sy-y)<60?'ok':null;
+}
+function startDrag(e,p){
+  if(finished||p.done||e.button>0)return;
+  if(!avail(p)){toast('Attach '+p.need.filter(n=>!PM[n].done).map(n=>PM[n].name).join(' and ')+' first.');return}
+  e.preventDefault();
+  dg={p,ok:false};sel=p.id;if(!t0)t0=performance.now();faceView(p);
+  chip.textContent=p.name;chip.style.display='block';moveChip(e);
+  $('msg').textContent=p.info+' Drag it onto the glowing slot.';
+}
+function moveChip(e){
+  chip.style.left=e.clientX+'px';chip.style.top=e.clientY+'px';
+  dg.ok=slotAt(e.clientX,e.clientY,dg.p)==='ok';chip.classList.toggle('ok',dg.ok);
+}
+addEventListener('pointermove',e=>{if(dg)moveChip(e)});
+function endDrag(e,cancel){
+  if(!dg)return;
+  const p=dg.p;chip.style.display='none';dg=null;
+  const r=cancel?null:slotAt(e.clientX,e.clientY,p);
+  if(r==='ok')attach(p.id);
+  else{
+    if(r==='bad'){mistakes++;toast('That slot is not for the '+p.name.toLowerCase()+'.')}
+    else if(!cancel)toast('Drop the '+p.name.toLowerCase()+' onto its glowing slot.');
+    sel=null;refresh();
+  }
+}
+addEventListener('pointerup',e=>endDrag(e));
+addEventListener('pointercancel',e=>endDrag(e,true));
+function pick(x,y){
+  if(finished||sel===null)return;
+  const p=PM[sel],r=slotAt(x,y,p);
+  if(r==='ok')attach(sel);
+  else if(r==='bad'){mistakes++;toast('That slot is for a different part.');refresh()}
+}
+function attach(id){
+  const p=PM[id];p.done=true;sel=null;p.at=0;
+  if(p.pv){
+    p.items=p.obj.children.slice();
+    p.items.forEach((c,i)=>{const k=p.pv[i];piv[k].attach(c);c.userData={mx:k[1]==='L'?-1:1,mz:k[0]==='F'?1:-1,base:c.position.clone()}});
+  }else{
+    p.items=[p.obj];scene.add(p.obj);p.obj.userData={mx:1,mz:1,base:new THREE.Vector3()};
+  }
+  refresh();
+  if(P.every(q=>q.done))finish();else $('msg').textContent=p.name+' attached. Pick the next part.';
+}
+function finish(){
+  finished=true;const s=(performance.now()-t0)/1000;
+  const score=Math.max(100,Math.round(2000-s*3-mistakes*60));
+  if(score>best){best=score;try{localStorage.setItem('window-rails-best',best)}catch(e){}$('best').textContent=best}
+  $('msg').textContent='Window complete! Score: '+score+'. Open the louvers and glass leaves, or explode the view.';
+  toast('Window complete.');$('ex').disabled=$('lBtn').disabled=$('rBtn').disabled=false;
+}
+$('lBtn').onclick=()=>{lT=lT?0:1;$('lBtn').textContent=lT?'Close louvers':'Open louvers'};
+$('rBtn').onclick=()=>{rT=rT?0:1;$('rBtn').textContent=rT?'Close glass':'Open glass'};
+$('reset').onclick=()=>{
+  P.forEach(p=>{
+    p.done=false;(p.items||[]).forEach(it=>it.parent&&it.parent.remove(it));p.items=null;
+    EDGES=true;p.obj=build(p.id);
+  });
+  sel=null;mistakes=0;t0=0;finished=false;lA=lT=rA=rT=0;
+  $('ex').value=0;$('ex').disabled=$('lBtn').disabled=$('rBtn').disabled=true;
+  $('lBtn').textContent='Open louvers';$('rBtn').textContent='Open glass';
+  $('msg').textContent='Drag a part from the Parts list onto its glowing slot on the window.';$('time').textContent='0:00';
+  orb.go=views.iso;refresh();
+};
+addEventListener('keydown',e=>{if(e.key==='Escape'){sel=null;refresh()}});
+
+/* ---------- Loop ---------- */
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const clock=new THREE.Clock();
+const ease=t=>1-Math.pow(1-t,3);
+function tick(){
+  requestAnimationFrame(tick);
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+  idle+=dt;
+  if(orb.go){orb.th+=(orb.go.th-orb.th)*.08;orb.ph+=(orb.go.ph-orb.ph)*.08;orb.r+=(orb.go.r-orb.r)*.08}
+  else if(!drag&&idle>1.2)orb.th+=dt*+$('spd').value;
+  placeCam();
+  const ex=+$('ex').value;
+  lA+=(lT-lA)*Math.min(1,dt*4);rA+=(rT-rA)*Math.min(1,dt*4);
+  piv.FL.rotation.y=-1.7*lA;piv.FR.rotation.y=1.7*lA;
+  piv.BL.rotation.y=1.7*rA;piv.BR.rotation.y=-1.7*rA;
+  P.forEach(p=>{
+    if(p.done){
+      p.at=Math.min(1,p.at+dt*2);const o=(1-ease(p.at))*1.5;
+      p.items.forEach(it=>{const u=it.userData;
+        it.position.set(u.base.x+p.d[0]*ex*u.mx,u.base.y+p.d[1]*ex,u.base.z+(p.d[2]*ex+o)*u.mz)});
+    }else if(p.ghost.visible){
+      if(sel===p.id){const ok=dg&&dg.ok;p.gm.color.set(ok?0x9be8a8:0xfff0b8);p.gm.opacity=ok?.8:.45+.25*Math.sin(t*6)}
+      else{p.gm.color.set(0xffd27a);p.gm.opacity=.2}
+    }
+  });
+  if(t0&&!finished){const s=Math.floor((performance.now()-t0)/1000);$('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+  renderer.render(scene,camera);
+}
+refresh();tick();
+})();
+</script>
+</body>
+</html>
