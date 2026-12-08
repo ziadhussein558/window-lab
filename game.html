@@ -47,6 +47,16 @@ canvas{position:fixed;inset:0;display:block;pointer-events:none}
 #toast.on{opacity:1}
 #chip{position:fixed;display:none;transform:translate(-50%,-130%);pointer-events:none;z-index:50;background:var(--brass);border:2px solid var(--walnut);border-radius:4px;padding:3px 10px;font-weight:700;box-shadow:3px 3px 0 rgba(40,25,10,.4)}
 #chip.ok{background:#9be8a8}
+.nm{display:flex;gap:6px;align-items:center}
+#pname{width:130px;font:inherit;font-size:13px;padding:1px 6px;border:2px solid var(--walnut);border-radius:4px;background:#fff}
+#pname:disabled{background:#ece6d8}
+#lead{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:7;display:none}
+#leadTxt{position:fixed;z-index:8;pointer-events:none;display:none;text-align:right;font-size:13px;line-height:1.55;color:#111;background:rgba(255,255,255,.82);padding:1px 4px;font-weight:500}
+#result{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(30,20,10,.45);z-index:40}
+#result.on{display:flex}
+#result .card{background:var(--cream);border:3px solid var(--walnut);border-radius:6px;padding:18px 26px;text-align:center;min-width:290px;box-shadow:6px 7px 0 rgba(40,25,10,.4)}
+#result h2{margin:0 0 8px;font-size:22px}
+#result p{margin:4px 0;font-size:16px}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
 #vc{position:absolute;right:6px;top:6px;width:90px;height:90px;z-index:4;touch-action:none;cursor:grab}
 #vcube{position:absolute;left:12px;top:12px;width:66px;height:66px;transform-style:preserve-3d}
@@ -73,7 +83,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-o
   <button class="btn" id="reset">إعادة البدء</button>
   <button class="btn" id="helpBtn" aria-label="مساعدة">؟</button>
   <span class="sp"></span>
-  <div id="hud"><span>الوقت <b id="htime">0:00</b></span><span>النقاط الآن <b id="hlive">3000</b></span><span>الأعلى <b id="hbest">–</b></span></div>
+  <div id="hud"><span>الوقت <b id="htime">0:00</b></span><span>النقاط الآن <b id="hlive">3000</b></span><span>الأعلى <b id="hbest">–</b></span><span>اللاعب <b id="hname">–</b></span></div>
+  <div class="nm"><input id="pname" maxlength="14" placeholder="اكتب اسمك" aria-label="اسم اللاعب" autocomplete="off"><button class="btn" id="startBtn">ابدأ اللعب</button></div>
 </header>
 
 <div id="helpBox">
@@ -109,13 +120,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-o
     <div class="row"><b>النقاط الآن</b><span id="live">3000</span></div>
     <div class="row"><b>أعلى نتيجة</b><span id="best">–</span></div>
     <div class="row"><b>الأخطاء</b><span id="mis">0</span></div>
-    <div class="row"><b>القطع المركبة</b><span id="cnt">0 من 20</span></div>
+    <div class="row"><b>القطع المركبة</b><span id="cnt">0 من 24</span></div>
     <div class="meter"><i id="bar"></i></div>
-    <p id="msg" aria-live="polite">اسحب قطعة من القائمة وأفلتها على مكانها المضيء في أي منظر، وستظهر في المناظير الثلاثة.</p>
+    <p id="msg" aria-live="polite">اكتب اسمك في أعلى اليسار واضغط «ابدأ اللعب»، ثم اسحب القطع من القائمة وأفلتها على أماكنها المضيئة في أي منظر.</p>
   </div>
   <div class="blk">
     <h3>أعلى النتائج</h3>
-    <input id="pname" maxlength="14" autocomplete="off" aria-label="اسم اللاعب" placeholder="اسم اللاعب">
     <ol id="board"></ol>
     <p class="help">تبدأ بـ 3000 نقطة ويُخصم 8 نقاط عن كل ثانية، وكل خطأ يضيف 10 ثوانٍ.</p>
     <button class="btn" id="clr" style="width:100%;margin-top:6px">مسح النتائج</button>
@@ -123,6 +133,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-o
   <div class="blk"><h3>القطع</h3><div id="plist"></div></div>
 </aside>
 
+<svg id="lead" xmlns="http://www.w3.org/2000/svg"><polyline id="leadLine" points="" fill="none" stroke="#1a1a1a" stroke-width="1.6"/><circle id="leadDot" r="3.5" fill="#1a1a1a"/></svg>
+<div id="leadTxt" dir="rtl"></div>
+<div id="result"><div class="card"><h2 id="rTitle"></h2><div id="rBody"></div><button class="btn" id="rOk" style="margin-top:10px">حسناً</button></div></div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -206,12 +219,28 @@ const S=[-1,1],CX=[.165,.375],CY=[.4067,.02,-.3667];
 function build(id){
   const g=new THREE.Group();
   const sub=()=>{const h=new THREE.Group();g.add(h);return h};
-  if(id==='frame')g.add(box(.07,1.46,.14,-.565,0,0,M.frame),box(.07,1.46,.14,.565,0,0,M.frame),box(1.06,.07,.14,0,.695,0,M.frame),box(1.06,.07,.14,0,-.695,0,M.frame));
+  if(id==='frame')g.add(box(.07,1.46,.14,-.565,0,0,M.frame),box(.07,1.46,.14,.565,0,0,M.frame),box(1.06,.07,.14,0,.695,0,M.frame),ext([[-.07,-.73],[.07,-.73],[.07,-.66],[.012,-.66],[.012,-.68],[-.012,-.68],[-.012,-.66],[-.07,-.66]],1.06,M.frame,-.53,0,0));
   if(id==='casing')g.add(box(.1,1.46,.03,-.65,0,.115,M.pineD),box(.1,1.46,.03,.65,0,.115,M.pineD),box(1.4,.1,.03,0,.78,.115,M.pineD),box(1.4,.1,.03,0,-.78,.115,M.pineD));
-  if(id==='sillE')g.add(ext([[-.1,-.07],[.22,-.07],[.22,-.04],[-.1,0]],1.5,M.frame,-.75,-.73,0));
+  if(id==='sillE')g.add(ext([[-.1,-.07],[.14,-.07],[.14,-.05],[.16,-.05],[.16,-.07],[.22,-.07],[.22,-.04],[-.1,0]],1.5,M.frame,-.75,-.73,0));
+  if(id==='tar')g.add(ext([[-.008,-.678],[.008,-.678],[.008,-.66],[.018,-.66],[.018,-.615],[-.018,-.595],[-.018,-.66],[-.008,-.66]],1.06,M.pine,-.53,0,0));
   if(id==='sillI')g.add(box(1.5,.03,.2,0,-.715,-.2,M.frame));
   if(id==='mo')g.add(mold(MO(),1.32,0,.73,0,M.pineD),mold(MO(),1.46,-.6,0,Math.PI/2,M.pineD),mold(MO(),1.46,.6,0,-Math.PI/2,M.pineD),ext(AO(),1.5,M.pineD,-.75,0,0));
   if(id==='mi')g.add(mold(MI(),1.32,0,.73,0,M.pineD),mold(MI(),1.46,-.6,0,Math.PI/2,M.pineD),mold(MI(),1.46,.6,0,-Math.PI/2,M.pineD),ext(AI(),1.5,M.pineD,-.75,0,0));
+  if(id==='bt'){
+    S.forEach(s=>[.85,1.05,1.25].forEach(x=>g.add(box(.03,2.3,.03,s*x,0,-.115,M.pine))));
+    [-.55,0,.55].forEach(x=>g.add(box(.03,.33,.03,x,1.005,-.115,M.pine),box(.03,.19,.03,x,-1.075,-.115,M.pine)));
+  }
+  if(id==='dk'){
+    const sh=(x,y)=>g.add(box(.1,.03,.03,x,y,-.115,M.pineD));
+    S.forEach(s=>[.95,1.15].forEach(x=>[-1.05,-.55,0,.55,1.05].forEach(y=>sh(s*x,y))));
+    [-.275,.275].forEach(x=>{sh(x,1);sh(x,-1.08)});
+  }
+  if(id==='cl'){
+    const LP=[[-.13,.012],[-.145,.012],[-.145,0],[-.16,0],[-.16,.088],[-.145,.088],[-.145,.1],[-.13,.1]];
+    S.forEach(s=>{for(let i=0;i<27;i++)g.add(ext(LP,.54,M.pine,s>0?.76:-1.3,-1.2+i*.088,0))});
+    for(let i=0;i<4;i++)g.add(ext(LP,1.4,M.pine,-.7,.84+i*.088,0));
+    for(let i=0;i<2;i++)g.add(ext(LP,1.4,M.pine,-.7,-1.2+i*.088,0));
+  }
   if(id==='hinges')S.forEach(s=>[.45,-.45].forEach(y=>[FZ+.022,BZ-.022].forEach(z=>g.add(cyl(.008,.1,s*.53,y,z+Math.sign(z)*.004,M.brass),box(.06,.1,.004,s*.5,y,z,M.brass)))));
   if(id==='fl')S.forEach(s=>{sub().add(box(.06,1.3,.04,s*.5,0,FZ,M.pine),box(.06,1.3,.04,s*.04,0,FZ,M.pine))});
   if(id==='rtl')S.forEach(s=>{sub().add(box(.4,.06,.04,s*.27,.62,FZ,M.pine))});
@@ -234,8 +263,12 @@ const F=['FL','FR'],B=['BL','BR'];
 const P=[
  {id:'frame',name:'حلق الشباك',need:[],d:[0,0,-.15],info:'حلق الشباك: الإطار الثابت بارتفاع 1.46 م، تُعلَّق عليه الضلف الأربع بالمفصلات.'},
  {id:'sillE',name:'الجلسة الخارجية',need:['frame'],d:[0,-.3,.5],info:'الجلسة الخارجية: لوح خشب 3×7 بوصة بميل لتصريف مياه الأمطار بعيداً عن الحائط.'},
+ {id:'tar',name:'الطريدة',need:['rbp','rbg'],d:[0,.5,0],info:'الطريدة: عنصر خشبي 2×2 بوصة بميل لصرف المطر، تُركَّب في الفراغ بين الرأس السفلي للحشوة والرأس السفلي للزجاج، ولسانها السفلي يدخل في مجرى بحلق الشباك (تعشيق لسان ومجرى). شاهد مكانها في المسقط أو القطع الرأسي.'},
  {id:'sillI',name:'الجلسة الداخلية',need:['frame'],d:[0,-.3,-.5],info:'الجلسة الداخلية: لوح خشب 1×7 بوصة من جهة الغرفة.'},
  {id:'casing',name:'البِر',need:['frame'],d:[0,.15,.7],info:'البِر: ألواح من الخشب السويد 4×1 بوصة تغطي الفراغ بين الحلق والحائط.'},
+ {id:'bt',name:'العلفات (الطقات)',need:['frame'],face:'B',d:[0,0,-.35],info:'العلفات (الطقات): شرائح خشب 3×3 سم تُثبَّت رأسياً على الحائط الداخلي حول الشباك (من جهة الغرفة) على مسافات منتظمة، وتتركّب الألواح عليها.'},
+ {id:'dk',name:'الدكم',need:['bt'],face:'B',d:[0,0,-.15],info:'الدكم: قطع خشب 3×3 سم توضع خلف الطقات لضبط الاستقامة والمنسوب. شكل مقطعها مربعات في القطع الرأسي.'},
+ {id:'cl',name:'ألواح التجليد',need:['bt','dk'],face:'B',d:[0,0,-.9],info:'ألواح التجليد: ألواح خشب أفقية 3×10 سم بتعشيق متدرّج (فرضة ولسان) تُثبَّت على العلفات حول الشباك من الداخل (جهة الغرفة).'},
  {id:'mo',name:'الحلية الخارجية',need:['casing','sillE'],face:'F',d:[0,.25,1.4],info:'الحلية الخارجية: قطاع مشكَّل حول حافة الفتحة من الخارج، مع حلية منحنية أسفل الجلسة.'},
  {id:'mi',name:'الحليات الداخلية',need:['frame','sillI'],face:'B',d:[0,.25,-1.4],info:'الحليات الداخلية: قطاعات مشكَّلة من جهة الغرفة، مع حلية منحنية أسفل الجلسة الداخلية.'},
  {id:'hinges',name:'المفصلات النحاس',need:['frame'],d:[0,0,.9],info:'المفصلات النحاس: ثماني مفصلات بطول 10 سم، اثنتان لكل ضلفة.'},
@@ -253,9 +286,38 @@ const P=[
  {id:'as',name:'سدابات ربع عمود',need:['fl','gl'],pv:['FL','BL'],d:[0,.4,.7],info:'سدابات ربع عمود: شريطان، أمامي وخلفي، يغطيان الفاصل بين الضلفتين عند اللقاء.'},
  {id:'hd',name:'القبضات الصلب',need:['gl'],pv:B,face:'B',d:[.7,0,1.3],info:'القبضات الصلب: قبضتان من الصلب المقاوم للصدأ على الضلفتين الداخليتين.'}
 ];
+{const i=P.findIndex(p=>p.id==='tar'),t=P.splice(i,1)[0],j=P.findIndex(p=>p.id==='gs');P.splice(j+1,0,t)}
+['bt','dk','cl'].forEach(id=>{const i=P.findIndex(p=>p.id===id);P.push(P.splice(i,1)[0])});
+const DESC={
+ frame:'حلق الشباك من الخشب قطاع 3×7 بوصة، يُثبَّت بالحائط باستخدام كانات حديد ومسامير مناسبة، مع مراعاة ضبط الرأسية والاستقامة.',
+ sillE:'جلسة شباك خارجية مصنوعة من خشب القرو 3×7 بوصة معالج بمواد عزل للرطوبة، وبها مجرى مطر قطره 2 سم لتصريف مياه المطر وحماية الحائط وطبقات الشباك.',
+ tar:'طريدة خشب طبيعي مقاس 2×2 بوصة، تعمل كعنصر رابط وداعم بين أجزاء الضلفة، وبها ميول لصرف مياه المطر. تُركَّب في الفراغ بين الرأس السفلي للحشوة والرأس السفلي للزجاج، ويدخل لسانها السفلي في مجرى بحلق الشباك (تعشيق لسان ومجرى).',
+ sillI:'جلسة شباك داخلية مصنوعة من خشب القرو 1×7 بوصة، يتم دهانها بورنيش حماية شفاف.',
+ casing:'بر من خشب السويد الطبيعي 1×4 بوصة، يعمل كمعالجة جمالية لإطار الشباك.',
+ mo:'حلية زخرفية من خشب السويد الطبيعي 3×6.5 بوصة، تعمل كمعالجة جمالية لإطار الشباك.',
+ mi:'حلية زخرفية من خشب السويد الطبيعي 1.5×3 بوصة، تعمل كمعالجة جمالية لإطار الشباك.',
+ hinges:'مفصلات من النحاس طول 10 سم، اثنتان لكل ضلفة.',
+ fl:'قوائم ضلفة الشيش من خشب السويد الطبيعي المعالج ضد الرطوبة والتآكل.',
+ rtl:'رأس علوي من خشب السويد الطبيعي 2×2 بوصة، معالج ضد الرطوبة والتآكل.',
+ rmp:'رأس أوسط من خشب السويد الطبيعي 2×2 بوصة، معالج ضد الرطوبة والتآكل، يفصل بين ورق الشيش والحشوة.',
+ rbp:'رأس سفلي من خشب السويد الطبيعي 2×2 بوصة، معالج ضد الرطوبة والتآكل.',
+ lv:'ورق شيش مصنوع من خشب السويد الطبيعي، مائل بزاوية 60 درجة، سمك 1/2 بوصة، معالج ضد الرطوبة والحشرات ومدهون بورنيش شفاف لإظهار عروق الخشب.',
+ pn:'حشوة خشبية من خشب السويد الطبيعي المعالج ضد الرطوبة، تُركَّب بين الرأس الأوسط والرأس السفلي لضلفة الشيش.',
+ gl:'قوائم ضلفة الزجاج من خشب السويد الطبيعي المعالج ضد الرطوبة والتآكل، وبها قواطع تقسم الضلفة إلى ست فتحات.',
+ rtg:'رأس علوي من خشب السويد الطبيعي 2×2 بوصة، معالج ضد الرطوبة والتآكل.',
+ rbg:'رأس سفلي من خشب السويد الطبيعي 2×2 بوصة، معالج ضد الرطوبة والتآكل.',
+ gs:'لوح من الزجاج الشفاف سمك 3 مم.',
+ bd:'سدابات من خشب السويد الطبيعي لتثبيت لوح الزجاج داخل الضلفة.',
+ as:'سدابة ربع عمود من الخشب تغطي الفاصل بين الضلفتين.',
+ hd:'قبضة من الصلب المقاوم للصدأ.',
+ bt:'طقات خشب سويد قطاع 3×3 سم، تُثبَّت رأسياً بالحائط باستخدام فيشر ومسامير صلب على مسافات منتظمة.',
+ dk:'دكم خشب سويد قطاع 3×3 سم، تُستخدم خلف الطقات لضبط الاستقامة والمنسوب وتثبيتها بإحكام في الحائط.',
+ cl:'ألواح تجليد من الخشب الطبيعي بقطاع 3×10 سم وطول 4 متر، تُثبَّت على الطقات الخشبية باستخدام مسامير تشطيب مخفية، مع مراعاة انتظام الفواصل بين الألواح واستواء سطح التجليد.'
+};
 const PM={},ghostMeshes=[];
+function mkObj(p){EDGES=true;p.obj=build(p.id);p.obj.traverse(o=>{if(o.isMesh)o.userData.rpid=p.id})}
 P.forEach(p=>{
-  PM[p.id]=p;EDGES=true;p.obj=build(p.id);
+  PM[p.id]=p;mkObj(p);
   EDGES=false;p.ghost=build(p.id);EDGES=true;
   p.gm=new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.25,depthWrite:false,side:THREE.DoubleSide});
   p.ghost.traverse(o=>{if(o.isMesh){o.material=p.gm;o.userData.pid=p.id;ghostMeshes.push(o)}});
@@ -373,8 +435,8 @@ function syncCube(){
 }
 
 /* ---------- Game ---------- */
-let sel=null,mistakes=0,t0=0,finished=false,lA=0,lT=0,rA=0,rT=0,fin=0,board=[],pname='لاعب',lastIdx=-1,clrArm=false;
-try{board=JSON.parse(localStorage.getItem('window-ar-board')||'[]')||[];pname=localStorage.getItem('window-ar-name')||'لاعب'}catch(e){}
+let sel=null,mistakes=0,t0=0,finished=false,started=false,lA=0,lT=0,rA=0,rT=0,fin=0,board=[],pname='',lastIdx=-1,clrArm=false,selPart=null,hiList=[],callout=null;
+try{board=JSON.parse(localStorage.getItem('window-ar-board')||'[]')||[];pname=localStorage.getItem('window-ar-name')||''}catch(e){}
 const elapsed=()=>t0?(finished?fin:(performance.now()-t0)/1000):0;
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const liveScore=()=>Math.max(100,Math.round(3000-8*(elapsed()+10*mistakes)));
@@ -402,7 +464,7 @@ function refresh(){
     b.className='part'+(p.done?' done':'')+(locked?' lock':'');
     b.setAttribute('aria-pressed',sel===p.id);
     b.innerHTML='<span>'+p.name+'</span><small>'+(p.done?'مركّبة':locked?'يلزم: '+needNames(p):sel===p.id?'محددة':'جاهزة')+'</small>';
-    b.onclick=ev=>{if(ev.detail===0)select(p.id)};b.onpointerdown=ev=>startDrag(ev,p);list.appendChild(b);
+    b.onclick=ev=>{if(finished){showInfo(p.id);return}if(ev.detail===0)select(p.id)};b.onpointerdown=ev=>startDrag(ev,p);list.appendChild(b);
     p.ghost.visible=avail(p);
   });
   const n=P.filter(p=>p.done).length;
@@ -411,8 +473,9 @@ function refresh(){
 function faceView(p){if(p.face)setGo(p.face==='B'?views.int:views.ext)}
 function select(id){
   const p=PM[id];if(p.done||finished)return;
+  if(!started){toast('اكتب اسمك واضغط «ابدأ اللعب» أولاً.');return}
   if(!avail(p)){toast('ركّب أولاً: '+needNames(p));return}
-  sel=id;if(!t0)t0=performance.now();faceView(p);refresh();
+  sel=id;faceView(p);refresh();
   $('msg').textContent=p.info+' اضغط على المكان المضيء في أي منظر.';
 }
 const chip=document.createElement('div');chip.id='chip';document.body.appendChild(chip);
@@ -430,9 +493,10 @@ function slotAt(x,y,p){
 }
 function startDrag(e,p){
   if(finished||p.done||e.button>0)return;
+  if(!started){toast('اكتب اسمك واضغط «ابدأ اللعب» أولاً.');return}
   if(!avail(p)){toast('ركّب أولاً: '+needNames(p));return}
   e.preventDefault();
-  dg={p,ok:false};sel=p.id;if(!t0)t0=performance.now();faceView(p);
+  dg={p,ok:false};sel=p.id;faceView(p);
   chip.textContent=p.name;chip.style.display='block';moveChip(e);
   $('msg').textContent=p.info+' اسحبها إلى المكان المضيء في أي منظر.';
 }
@@ -455,10 +519,62 @@ function endDrag(e,cancel){
 addEventListener('pointerup',e=>endDrag(e));
 addEventListener('pointercancel',e=>endDrag(e,true));
 function pick(x,y){
-  if(finished||sel===null)return;
+  if(finished){pickPart(x,y);return}
+  if(sel===null)return;
   const p=PM[sel],r=slotAt(x,y,p);
   if(r==='ok')attach(sel);
   else if(r==='bad'){mistakes++;toast('هذا المكان لقطعة أخرى. أُضيفت 10 ثوانٍ.');refresh()}
+}
+const INFO_HINT='بعد اكتمال الشباك اضغط على أي عنصر في أي منظر (حتى في العرض المفكَّك) أو على اسمه في القائمة لتظهر بياناته كما في الرسومات.';
+const hiMat=new V.MeshBasicMaterial({color:0xffc400,transparent:true,opacity:.55,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:V.DoubleSide,depthWrite:false});
+function setHi(id){
+  hiList.forEach(m=>m.parent&&m.parent.remove(m));hiList=[];
+  if(!id||!PM[id].items)return;
+  PM[id].items.forEach(it=>{const ms=[];it.traverse(o=>{if(o.isMesh&&o.userData.rpid===id)ms.push(o)});ms.forEach(o=>{const h=new V.Mesh(o.geometry,hiMat);o.add(h);hiList.push(h)})});
+}
+function showInfo(id,hit,v){
+  selPart=id;setHi(id);
+  let obj,lp;
+  if(hit){obj=hit.object;lp=obj.worldToLocal(hit.point.clone());v=v||V3}
+  else{
+    v=V3;const pr=PM[id];obj=pr.items[0];
+    const bb=new V.Box3();pr.items.forEach(it=>bb.expandByObject(it));
+    lp=obj.worldToLocal(bb.getCenter(new V.Vector3()));
+  }
+  callout={id,obj,lp,v};
+  $('leadTxt').textContent=DESC[id]||PM[id].info;
+}
+function updateCallout(){
+  const sv=$('lead'),T=$('leadTxt');
+  if(!callout){sv.style.display='none';T.style.display='none';return}
+  const c=callout,r=rectOf(c.v);
+  const s=c.obj.localToWorld(c.lp.clone()).project(c.v.cam);
+  const ax=r.left+(s.x+1)/2*r.width,ay=r.top+(1-s.y)/2*r.height;
+  if(s.z>1||ax<r.left||ax>r.right||ay<r.top||ay>r.bottom){sv.style.display='none';T.style.display='none';return}
+  const W=Math.min(250,r.width*.8),d=44;
+  T.style.display='block';T.style.width=W+'px';
+  const th=T.offsetHeight;
+  const hx=(r.right-ax)>(ax-r.left)?1:-1;
+  const up=(ay-r.top)>th+d+24,vy=up?-1:1;
+  const bx=ax+hx*d,by=ay+vy*d,cx=bx+hx*W;
+  T.style.left=(hx>0?bx:bx-W)+'px';T.style.top=(up?by-th-3:by+3)+'px';
+  $('leadLine').setAttribute('points',ax+','+ay+' '+bx+','+by+' '+cx+','+by);
+  $('leadDot').setAttribute('cx',ax);$('leadDot').setAttribute('cy',ay);
+  sv.style.display='block';
+}
+function pickPart(x,y){
+  const v=viewAt(x,y);if(!v)return;
+  const arr=[];P.forEach(p=>{if(p.done)p.items.forEach(it=>it.traverse(o=>{if(o.isMesh&&o.userData.rpid)arr.push(o)}))});
+  const n=ndc(v,x,y),ray=new V.Raycaster();ray.setFromCamera({x:n.x,y:n.y},v.cam);
+  const h=ray.intersectObjects(arr,false).find(h=>!v.clip||v.clip.distanceToPoint(h.point)>=-1e-6);
+  if(h)showInfo(h.object.userData.rpid,h,v);
+  else{selPart=null;setHi(null);callout=null}
+}
+function showResult(score,rank){
+  $('rTitle').textContent='أحسنت يا '+pname+'!';
+  const b=$('rBody');b.textContent='';
+  ['النتيجة: '+score+' نقطة','الوقت: '+fmt(fin),rank===0?'أعلى نتيجة في اللوحة!':rank<10?'ترتيبك: '+(rank+1)+' في لوحة النتائج':'لم تدخل أول 10 نتائج'].forEach(t=>{const p=document.createElement('p');p.textContent=t;b.appendChild(p)});
+  $('result').classList.add('on');
 }
 function attach(id){
   const p=PM[id];p.done=true;sel=null;p.at=0;
@@ -479,25 +595,38 @@ function finish(){
   const rank=board.indexOf(entry);board=board.slice(0,10);lastIdx=rank<10?rank:-1;
   try{localStorage.setItem('window-ar-board',JSON.stringify(board))}catch(e){}
   renderBoard();
-  $('msg').textContent='اكتمل الشباك في '+fmt(fin)+'! نتيجتك: '+score+(rank===0?' وهي أعلى نتيجة!':rank<10?' وترتيبك '+(rank+1)+' في لوحة النتائج.':'.')+' افتح الشيش والزجاج أو جرّب العرض المفكَّك.';
+  $('msg').textContent='اكتمل الشباك في '+fmt(fin)+'! نتيجتك يا '+pname+': '+score+(rank===0?' وهي أعلى نتيجة!':rank<10?' وترتيبك '+(rank+1)+' في لوحة النتائج.':'.')+' افتح الشيش والزجاج وجرّب العرض المفكَّك، واضغط على أي عنصر لتظهر بياناته.';
   toast('اكتمل الشباك.');$('ex').disabled=$('lBtn').disabled=$('rBtn').disabled=false;
+  callout=null;showResult(score,rank);
 }
 $('lBtn').onclick=()=>{lT=lT?0:1;$('lBtn').textContent=lT?'إغلاق الشيش':'فتح الشيش'};
 $('rBtn').onclick=()=>{rT=rT?0:1;$('rBtn').textContent=rT?'إغلاق الزجاج':'فتح الزجاج'};
 $('reset').onclick=()=>{
   P.forEach(p=>{
-    p.done=false;(p.items||[]).forEach(it=>it.parent&&it.parent.remove(it));p.items=null;
-    EDGES=true;p.obj=build(p.id);
+    p.done=false;(p.items||[]).forEach(it=>it.parent&&it.parent.remove(it));p.items=null;mkObj(p);
   });
-  sel=null;mistakes=0;t0=0;finished=false;fin=0;lastIdx=-1;lA=lT=rA=rT=0;renderBoard();
+  sel=null;mistakes=0;t0=0;finished=false;started=false;fin=0;lastIdx=-1;lA=lT=rA=rT=0;renderBoard();
+  setHi(null);selPart=null;$('result').classList.remove('on');
+  $('pname').disabled=false;$('startBtn').disabled=false;$('startBtn').textContent='ابدأ اللعب';$('hname').textContent='–';
+  callout=null;
   $('ex').value=0;$('ex').disabled=$('lBtn').disabled=$('rBtn').disabled=true;
   $('lBtn').textContent='فتح الشيش';$('rBtn').textContent='فتح الزجاج';
-  $('msg').textContent='اسحب قطعة من القائمة وأفلتها على مكانها المضيء في أي منظر، وستظهر في المناظير الثلاثة.';
+  $('msg').textContent='اكتب اسمك في أعلى اليسار واضغط «ابدأ اللعب»، ثم اسحب القطع من القائمة وأفلتها على أماكنها المضيئة في أي منظر.';
   setGo(views.iso);fitView(VP);fitView(VS);refresh();
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'){sel=null;refresh()}});
 $('pname').value=pname;
-$('pname').oninput=e=>{pname=(e.target.value.trim()||'لاعب').slice(0,14);try{localStorage.setItem('window-ar-name',pname)}catch(x){}};
+$('startBtn').onclick=()=>{
+  if(started)return;
+  const n=$('pname').value.trim();
+  if(!n){toast('اكتب اسمك أولاً.');$('pname').focus();return}
+  pname=n.slice(0,14);try{localStorage.setItem('window-ar-name',pname)}catch(x){}
+  started=true;t0=performance.now();
+  $('pname').disabled=true;$('startBtn').disabled=true;$('startBtn').textContent='جارٍ اللعب…';$('hname').textContent=pname;
+  $('msg').textContent='بالتوفيق يا '+pname+'! اسحب القطع إلى أماكنها المضيئة.';
+};
+$('pname').addEventListener('keydown',e=>{if(e.key==='Enter')$('startBtn').click()});
+$('rOk').onclick=()=>$('result').classList.remove('on');
 $('clr').onclick=()=>{
   if(!clrArm){clrArm=true;$('clr').textContent='تأكيد المسح؟';setTimeout(()=>{clrArm=false;$('clr').textContent='مسح النتائج'},3000);return}
   board=[];lastIdx=-1;try{localStorage.removeItem('window-ar-board')}catch(x){}
@@ -542,6 +671,7 @@ function tick(){
     if(v.type==='3d'){persp.aspect=r.width/r.height;persp.updateProjectionMatrix()}else updOrtho(v,r.width,r.height);
     renderer.render(scene,v.cam);
   });
+  updateCallout();
 }
 renderBoard();refresh();tick();
 })();
